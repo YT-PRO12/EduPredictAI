@@ -8,7 +8,14 @@ def normalize_probability(value):
     This preserves the API's existing >1-as-percent convention. A value of
     exactly 1 means a fractional probability of 100%, not 1%.
     """
-    probability = float(value)
+    if isinstance(value, bool) or value is None:
+        raise ValueError("Probability must be a finite numeric value")
+    if not isinstance(value, (int, float, str)) or (isinstance(value, str) and not value.strip()):
+        raise ValueError("Probability must be a finite numeric value")
+    try:
+        probability = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Probability must be a finite numeric value") from exc
     if not math.isfinite(probability):
         raise ValueError("Probability must be finite")
     if probability > 1:
