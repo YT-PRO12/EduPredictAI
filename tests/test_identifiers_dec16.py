@@ -1,6 +1,6 @@
 """Assessment identifiers must be opaque, stable strings with UUID entropy."""
-import re
 import unittest
+
 from backend.identifiers import new_assessment_id
 
 
