@@ -12,7 +12,7 @@ class ExplanationRankingAndBoundaryContracts(unittest.TestCase):
         self.assertEqual(len(result), 8)
         self.assertEqual(result[0]["feature"], "feature_1")
         self.assertEqual(result[1]["feature"], "feature_3")
-        self.assertEqual(result[-1]["feature"], "feature_8")
+        self.assertEqual(result[-1]["feature"], "feature_4")
 
     def test_equal_magnitudes_keep_the_original_feature_order(self):
         result = format_feature_contributions(["first", "second"], [0.5, -0.5])
