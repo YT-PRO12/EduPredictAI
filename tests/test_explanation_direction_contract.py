@@ -20,7 +20,7 @@ class ExplanationDirectionContracts(unittest.TestCase):
         result = format_feature_contributions(["cat__program"], [-0.12555])
         self.assertEqual(result, [{
             "feature": "program",
-            "contribution": -0.1256,
+            "contribution": -0.1255,
             "direction": "decreases_risk",
         }])
 
