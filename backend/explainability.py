@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from backend.explanation_format import format_feature_contributions
+
 import joblib
 import pandas as pd
 import shap
@@ -90,67 +92,4 @@ def explain_student(
     # Get contributions for this student
     values = shap_result.values[0]
 
-    # Create explanation table
-    explanation_df = pd.DataFrame({
-        "feature": feature_names,
-        "shap_value": values
-    })
-
-    # Absolute value for ranking
-    explanation_df[
-        "absolute_value"
-    ] = explanation_df[
-        "shap_value"
-    ].abs()
-
-    # Strongest contributors first
-    explanation_df = (
-        explanation_df
-        .sort_values(
-            by="absolute_value",
-            ascending=False
-        )
-    )
-
-    # Remove technical prefixes
-    explanation_df[
-        "feature"
-    ] = (
-        explanation_df["feature"]
-        .str.replace(
-            "num__",
-            "",
-            regex=False
-        )
-        .str.replace(
-            "cat__",
-            "",
-            regex=False
-        )
-    )
-
-    # Keep strongest 8 contributors
-    top_features = explanation_df.head(8)
-
-    results = []
-
-    for _, row in top_features.iterrows():
-
-        shap_value = float(
-            row["shap_value"]
-        )
-
-        results.append({
-            "feature": row["feature"],
-            "contribution": round(
-                shap_value,
-                4
-            ),
-            "direction": (
-                "increases_risk"
-                if shap_value > 0
-                else "decreases_risk"
-            )
-        })
-
-    return results
+    return format_feature_contributions(feature_names, values)
