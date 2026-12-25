@@ -2,15 +2,13 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import numpy as np
-
 import backend.explainability as explainability
 
 
 class FakePreprocessor:
     def transform(self, frame):
-        self.last_row = frame.iloc[0].to_dict()
-        return np.asarray([[self.last_row["attendance"]]], dtype=float)
+        self.last_row = frame
+        return [[frame["attendance"]]]
 
     def get_feature_names_out(self):
         return ["num__attendance"]
@@ -26,11 +24,11 @@ class FakePipeline:
 
 class FakeExplainer:
     def __init__(self, values):
-        self.values = np.asarray([values], dtype=float)
+        self.values = [values]
         self.calls = []
 
     def __call__(self, transformed):
-        self.calls.append(np.asarray(transformed).copy())
+        self.calls.append(transformed)
         return SimpleNamespace(values=self.values)
 
 
@@ -39,18 +37,21 @@ class ExplainabilityLifecycleTests(unittest.TestCase):
         pipeline = FakePipeline(object())
         explainer = FakeExplainer([0.25])
 
-        result = explainability.explain_student(
-            pipeline,
-            {"attendance": 0.85},
-            explainer=explainer,
-        )
+        with patch.object(
+            explainability, "_build_student_frame", side_effect=lambda data: data
+        ):
+            result = explainability.explain_student(
+                pipeline,
+                {"attendance": 0.85},
+                explainer=explainer,
+            )
 
         self.assertEqual(result, [{
             "feature": "attendance",
             "contribution": 0.25,
             "direction": "increases_risk",
         }])
-        np.testing.assert_allclose(explainer.calls[0], [[0.85]])
+        self.assertEqual(explainer.calls, [[[0.85]]])
 
     def test_default_explainer_is_created_once_per_estimator_instance(self):
         first_model = object()
@@ -77,21 +78,29 @@ class ExplainabilityLifecycleTests(unittest.TestCase):
             self.assertIs(build.call_args_list[1].args[0], second_pipeline)
 
     def test_invalid_pipeline_and_student_input_fail_with_clear_contracts(self):
-        with self.assertRaisesRegex(ValueError, "preprocessor"):
-            explainability.explain_student(
-                SimpleNamespace(named_steps={"model": object()}),
-                {"attendance": 0.5},
-                explainer=FakeExplainer([0.1]),
-            )
-        with self.assertRaisesRegex(TypeError, "dictionary"):
-            explainability.explain_student(
-                FakePipeline(object()),
-                [0.5],
-                explainer=FakeExplainer([0.1]),
-            )
+        with patch.object(
+            explainability, "_build_student_frame", side_effect=lambda data: data
+        ):
+            with self.assertRaisesRegex(ValueError, "preprocessor"):
+                explainability.explain_student(
+                    SimpleNamespace(named_steps={"model": object()}),
+                    {"attendance": 0.5},
+                    explainer=FakeExplainer([0.1]),
+                )
+            with self.assertRaisesRegex(TypeError, "dictionary"):
+                explainability.explain_student(
+                    FakePipeline(object()),
+                    [0.5],
+                    explainer=FakeExplainer([0.1]),
+                )
 
     def test_multiclass_or_malformed_shap_output_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "exactly one explanation row"):
+        with (
+            patch.object(
+                explainability, "_build_student_frame", side_effect=lambda data: data
+            ),
+            self.assertRaisesRegex(ValueError, "exactly one explanation row"),
+        ):
             explainability.explain_student(
                 FakePipeline(object()),
                 {"attendance": 0.5},
