@@ -76,7 +76,11 @@ def explain_student(model_pipeline, student_data: dict, *, explainer=None):
         if len(shap_values) != 1:
             raise ValueError("SHAP output must contain exactly one explanation row")
         values = shap_values[0]
-        len(values)
+        if len(values) != len(feature_names) or any(
+            isinstance(value, (list, tuple)) or getattr(value, "ndim", 0) > 0
+            for value in values
+        ):
+            raise ValueError("SHAP values must be one scalar per transformed feature")
     except (TypeError, IndexError) as error:
         raise ValueError("SHAP output must be a two-dimensional single-row array") from error
 
