@@ -2,9 +2,6 @@
 from pathlib import Path
 from threading import Lock
 
-import numpy as np
-import pandas as pd
-
 from backend.explanation_format import format_feature_contributions
 
 
@@ -14,6 +11,13 @@ BACKGROUND_PATH = BASE_DIR / "models" / "shap_background.pkl"
 _cached_model = None
 _cached_explainer = None
 _explainer_lock = Lock()
+
+
+def _build_student_frame(student_data):
+    """Import the dataframe dependency only when an explanation is requested."""
+    import pandas as pd
+
+    return pd.DataFrame([student_data])
 
 
 def _build_explainer(model_pipeline):
@@ -60,7 +64,7 @@ def explain_student(model_pipeline, student_data: dict, *, explainer=None):
         raise ValueError("The fitted pipeline must contain a preprocessor step")
 
     preprocessor = named_steps["preprocessor"]
-    transformed_student = preprocessor.transform(pd.DataFrame([student_data]))
+    transformed_student = preprocessor.transform(_build_student_frame(student_data))
     if hasattr(transformed_student, "toarray"):
         transformed_student = transformed_student.toarray()
 
@@ -68,8 +72,12 @@ def explain_student(model_pipeline, student_data: dict, *, explainer=None):
     active_explainer = explainer if explainer is not None else _get_explainer(model_pipeline)
     shap_values = active_explainer(transformed_student).values
 
-    values = np.asarray(shap_values)
-    if values.ndim != 2 or values.shape[0] != 1:
-        raise ValueError("SHAP output must contain exactly one explanation row")
+    try:
+        if len(shap_values) != 1:
+            raise ValueError("SHAP output must contain exactly one explanation row")
+        values = shap_values[0]
+        len(values)
+    except (TypeError, IndexError) as error:
+        raise ValueError("SHAP output must be a two-dimensional single-row array") from error
 
-    return format_feature_contributions(feature_names, values[0])
+    return format_feature_contributions(feature_names, values)
