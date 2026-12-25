@@ -99,7 +99,7 @@ class ExplainabilityLifecycleTests(unittest.TestCase):
             patch.object(
                 explainability, "_build_student_frame", side_effect=lambda data: data
             ),
-            self.assertRaisesRegex(ValueError, "exactly one explanation row"),
+            self.assertRaisesRegex(ValueError, "one scalar per transformed feature"),
         ):
             explainability.explain_student(
                 FakePipeline(object()),
