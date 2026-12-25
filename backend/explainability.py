@@ -1,95 +1,75 @@
+"""On-demand SHAP explanations for the already-loaded prediction pipeline."""
 from pathlib import Path
+from threading import Lock
+
+import numpy as np
+import pandas as pd
 
 from backend.explanation_format import format_feature_contributions
 
-import joblib
-import pandas as pd
-import shap
-
-
-# ============================================================
-# PROJECT PATHS
-# ============================================================
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-
-MODEL_PATH = BASE_DIR / "models" / "final_model.pkl"
-
 BACKGROUND_PATH = BASE_DIR / "models" / "shap_background.pkl"
 
-
-# ============================================================
-# LOAD FINAL MODEL
-# ============================================================
-
-model = joblib.load(MODEL_PATH)
+_cached_model = None
+_cached_explainer = None
+_explainer_lock = Lock()
 
 
-# ============================================================
-# LOAD SHAP BACKGROUND
-# ============================================================
+def _build_explainer(model_pipeline):
+    """Load the background sample and build SHAP only on first use."""
+    import joblib
+    import shap
 
-background_data = joblib.load(BACKGROUND_PATH)
-
-
-# ============================================================
-# CREATE SHAP EXPLAINER ONCE
-# ============================================================
-
-explainer = shap.LinearExplainer(
-    model.named_steps["model"],
-    background_data
-)
+    background_data = joblib.load(BACKGROUND_PATH)
+    return shap.LinearExplainer(
+        model_pipeline.named_steps["model"],
+        background_data,
+    )
 
 
-# ============================================================
-# EXPLAIN ONE STUDENT
-# ============================================================
+def _get_explainer(model_pipeline):
+    """Cache an explainer for the exact fitted estimator instance."""
+    global _cached_model, _cached_explainer
 
-def explain_student(
-    model_pipeline,
-    student_data: dict
-):
+    estimator = model_pipeline.named_steps.get("model")
+    if estimator is None:
+        raise ValueError("The fitted pipeline must contain a model step")
+
+    if _cached_model is not estimator:
+        with _explainer_lock:
+            if _cached_model is not estimator:
+                candidate = _build_explainer(model_pipeline)
+                _cached_model = estimator
+                _cached_explainer = candidate
+
+    return _cached_explainer
+
+
+def explain_student(model_pipeline, student_data: dict, *, explainer=None):
+    """Explain one student without reloading the fitted prediction model.
+
+    An explainer can be injected by tests or callers with a controlled SHAP
+    lifecycle. The default path creates and caches it on first use.
     """
-    Explain a student's dropout prediction using SHAP.
-    """
+    if not isinstance(student_data, dict):
+        raise TypeError("student_data must be a dictionary")
 
-    # Get preprocessing component
-    preprocessor = model_pipeline.named_steps[
-        "preprocessor"
-    ]
+    named_steps = getattr(model_pipeline, "named_steps", None)
+    if not isinstance(named_steps, dict) or "preprocessor" not in named_steps:
+        raise ValueError("The fitted pipeline must contain a preprocessor step")
 
-    # Convert dictionary to DataFrame
-    student_df = pd.DataFrame([
-        student_data
-    ])
+    preprocessor = named_steps["preprocessor"]
+    transformed_student = preprocessor.transform(pd.DataFrame([student_data]))
+    if hasattr(transformed_student, "toarray"):
+        transformed_student = transformed_student.toarray()
 
-    # Apply the same preprocessing used during training
-    transformed_student = preprocessor.transform(
-        student_df
-    )
+    feature_names = preprocessor.get_feature_names_out()
+    active_explainer = explainer if explainer is not None else _get_explainer(model_pipeline)
+    shap_values = active_explainer(transformed_student).values
 
-    # Convert sparse matrix to dense array
-    if hasattr(
-        transformed_student,
-        "toarray"
-    ):
-        transformed_student = (
-            transformed_student.toarray()
-        )
+    values = np.asarray(shap_values)
+    if values.ndim != 2 or values.shape[0] != 1:
+        raise ValueError("SHAP output must contain exactly one explanation row")
 
-    # Get transformed feature names
-    feature_names = (
-        preprocessor
-        .get_feature_names_out()
-    )
-
-    # Calculate SHAP
-    shap_result = explainer(
-        transformed_student
-    )
-
-    # Get contributions for this student
-    values = shap_result.values[0]
-
-    return format_feature_contributions(feature_names, values)
+    return format_feature_contributions(feature_names, values[0])
