@@ -228,3 +228,43 @@ def get_student_interventions(
 
 
         return [dict(row) for row in rows]
+
+
+
+def get_student_assessments_page(student_id, *, limit=50, after=None):
+    """Return one stable keyset page of student history and whether more exists."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("limit must be an integer in [1, 100]")
+    if after is not None and (
+        not isinstance(after, tuple)
+        or len(after) != 2
+        or any(not isinstance(value, str) or not value for value in after)
+    ):
+        raise ValueError("after must contain a timestamp and assessment ID")
+
+    with closing(get_connection()) as connection:
+        cursor = connection.cursor()
+        if after is None:
+            cursor.execute(
+                """
+                SELECT * FROM assessments
+                WHERE student_id = ?
+                ORDER BY created_at ASC, id ASC
+                LIMIT ?
+                """,
+                (student_id, limit + 1),
+            )
+        else:
+            cursor.execute(
+                """
+                SELECT * FROM assessments
+                WHERE student_id = ? AND (created_at, id) > (?, ?)
+                ORDER BY created_at ASC, id ASC
+                LIMIT ?
+                """,
+                (student_id, after[0], after[1], limit + 1),
+            )
+
+        rows = cursor.fetchall()
+        has_more = len(rows) > limit
+        return [dict(row) for row in rows[:limit]], has_more
