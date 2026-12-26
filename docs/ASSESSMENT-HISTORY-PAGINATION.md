@@ -30,5 +30,5 @@ and authorization remain separate application responsibilities.
 Verify the behavior with:
 
 ```bash
-python -m unittest tests.test_assessment_keyset_pagination -v
+python -m unittest discover -s tests -p 'test_assessment_keyset_pagination.py' -v
 ```
