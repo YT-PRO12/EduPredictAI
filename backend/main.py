@@ -2,14 +2,16 @@ from datetime import datetime
 import json
 from backend.assessments import create_assessment, get_status, get_monitoring_frequency
 from backend.probability import normalize_probability
+from backend.pagination import decode_assessment_cursor, encode_assessment_cursor
 
-from fastapi import FastAPI, Body
+from fastapi import FastAPI, Body, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.database import (
     initialize_database,
     get_all_assessments,
     get_student_assessments,
+    get_student_assessments_page,
     initialize_interventions_table,
     save_student_interventions,
     get_student_interventions,
@@ -384,98 +386,63 @@ def save_assessment(data: dict = Body(...)):
     return create_assessment(data)
 
 
+def deserialize_assessment_rows(rows):
+    results = []
+    for row in rows:
+        item = dict(row)
+        for field, fallback in (
+            ("risk_factors", "[]"),
+            ("interventions", "[]"),
+            ("student_data", "{}"),
+        ):
+            try:
+                item[field] = json.loads(item.get(field, fallback))
+            except (TypeError, ValueError):
+                item[field] = [] if fallback == "[]" else {}
+        results.append(item)
+    return results
+
+
 @app.get("/assessments")
 def get_assessments():
-    rows = get_all_assessments()
-
-    results = []
-
-    for row in rows:
-        item = dict(row)
-
-        try:
-            item["risk_factors"] = json.loads(
-                item.get(
-                    "risk_factors",
-                    "[]",
-                )
-            )
-        except Exception:
-            item["risk_factors"] = []
-
-        try:
-            item["interventions"] = json.loads(
-                item.get(
-                    "interventions",
-                    "[]",
-                )
-            )
-        except Exception:
-            item["interventions"] = []
-
-        try:
-            item["student_data"] = json.loads(
-                item.get(
-                    "student_data",
-                    "{}",
-                )
-            )
-        except Exception:
-            item["student_data"] = {}
-
-        results.append(item)
-
-    return results
+    return deserialize_assessment_rows(get_all_assessments())
 
 
-@app.get(
-    "/students/{student_id}/assessments"
-)
-def get_student_history(
+@app.get("/students/{student_id}/assessments")
+def get_student_history(student_id: str):
+    return deserialize_assessment_rows(get_student_assessments(student_id))
+
+
+@app.get("/students/{student_id}/assessments/page")
+def get_student_history_page(
     student_id: str,
+    limit: int = Query(50, ge=1, le=100),
+    cursor: str | None = None,
 ):
-    rows = get_student_assessments(
-        student_id
+    try:
+        after = decode_assessment_cursor(cursor, student_id)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail="Invalid assessment history cursor") from error
+
+    rows, has_more = get_student_assessments_page(
+        student_id,
+        limit=limit,
+        after=after,
     )
+    items = deserialize_assessment_rows(rows)
+    next_cursor = None
+    if has_more and rows:
+        last = rows[-1]
+        next_cursor = encode_assessment_cursor(student_id, last["created_at"], last["id"])
 
-    results = []
-
-    for row in rows:
-        item = dict(row)
-
-        try:
-            item["risk_factors"] = json.loads(
-                item.get(
-                    "risk_factors",
-                    "[]",
-                )
-            )
-        except Exception:
-            item["risk_factors"] = []
-
-        try:
-            item["interventions"] = json.loads(
-                item.get(
-                    "interventions",
-                    "[]",
-                )
-            )
-        except Exception:
-            item["interventions"] = []
-
-        try:
-            item["student_data"] = json.loads(
-                item.get(
-                    "student_data",
-                    "{}",
-                )
-            )
-        except Exception:
-            item["student_data"] = {}
-
-        results.append(item)
-
-    return results
+    return {
+        "items": items,
+        "pagination": {
+            "limit": limit,
+            "has_more": has_more,
+            "next_cursor": next_cursor,
+        },
+    }
 
 
 @app.get(
