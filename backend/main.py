@@ -1,6 +1,7 @@
 from datetime import datetime
 import json
 from backend.assessments import create_assessment, get_status, get_monitoring_frequency
+from backend.intervention_responses import save_interventions_response
 from backend.probability import normalize_probability
 from backend.pagination import decode_assessment_cursor, encode_assessment_cursor
 
@@ -463,25 +464,8 @@ def save_interventions(
     student_id: str,
     data: list = Body(...),
 ):
-    try:
-        save_student_interventions(
-            student_id,
-            data,
-        )
-
-        return {
-            "message":
-                "Interventions saved successfully",
-
-            "student_id":
-                student_id,
-        }
-
-    except Exception as error:
-        return {
-            "error":
-                "Could not save interventions.",
-
-            "detail":
-                str(error),
-        }
+    return save_interventions_response(
+        student_id,
+        data,
+        save_student_interventions,
+    )
