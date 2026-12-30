@@ -37,3 +37,20 @@ Run the focused tests from the repository root:
 python -m unittest tests.test_explanation_direction_contract
 python -m unittest tests.test_explanation_ranking_and_boundaries
 ```
+
+## Public prediction response normalization
+
+The API applies a separate normalization boundary before exposing model-produced
+risk factors. It omits malformed records, invalid feature labels, booleans, and
+non-finite contributions. Feature labels are trimmed and bounded to 200
+characters. Direction is derived from the rounded value returned to clients:
+positive means `increases_risk`, negative means `decreases_risk`, and a
+displayed zero means `neutral`. An upstream-provided direction field is not
+trusted.
+
+This response adapter is a pure function and is covered without loading model
+weights or the SHAP background dataset:
+
+```bash
+python -m unittest tests.test_explanation_direction_contract
+```

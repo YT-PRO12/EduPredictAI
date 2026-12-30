@@ -28,6 +28,8 @@ from backend.explainability import (
     explain_student,
 )
 
+from backend.explanation_format import normalize_risk_factors
+
 
 app = FastAPI(
     title="EduPredict AI",
@@ -142,70 +144,6 @@ def get_risk_level(probability: float):
         return "MEDIUM"
 
     return "LOW"
-
-
-def normalize_risk_factors(factors):
-    if not factors:
-        return []
-
-    result = []
-
-    for factor in factors:
-        if not isinstance(
-            factor,
-            dict,
-        ):
-            continue
-
-        feature = factor.get(
-            "feature",
-            "Unknown factor",
-        )
-
-        contribution = factor.get(
-            "contribution",
-            0,
-        )
-
-        try:
-            contribution = float(
-                contribution
-            )
-        except (
-            TypeError,
-            ValueError,
-        ):
-            contribution = 0.0
-
-        if contribution > 0:
-            direction = "increases_risk"
-
-        elif contribution < 0:
-            direction = "decreases_risk"
-
-        else:
-            direction = factor.get(
-                "direction",
-                "decreases_risk",
-            )
-
-        result.append(
-            {
-                "feature":
-                    str(feature),
-
-                "contribution":
-                    round(
-                        contribution,
-                        4,
-                    ),
-
-                "direction":
-                    direction,
-            }
-        )
-
-    return result
 
 
 def fallback_interventions(

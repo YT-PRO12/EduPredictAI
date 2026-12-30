@@ -45,3 +45,52 @@ def format_feature_contributions(feature_names, shap_values, limit=8):
 
     ranked.sort(key=lambda item: item[0], reverse=True)
     return [item[2] for item in ranked[:limit]]
+
+
+def normalize_risk_factors(factors):
+    """Normalize model-produced contribution records for the public API.
+
+    Malformed records and non-finite values are omitted. Direction is always
+    derived from the displayed, rounded contribution rather than trusted from
+    an upstream field, so a displayed zero is never labeled as risk-reducing.
+    """
+    if not isinstance(factors, (list, tuple)):
+        return []
+
+    normalized = []
+    for factor in factors:
+        if not isinstance(factor, dict):
+            continue
+
+        feature = factor.get("feature")
+        raw_contribution = factor.get("contribution")
+        if (
+            not isinstance(feature, str)
+            or not feature.strip()
+            or len(feature) > 200
+            or isinstance(raw_contribution, bool)
+            or raw_contribution is None
+        ):
+            continue
+
+        try:
+            contribution = float(raw_contribution)
+        except (TypeError, ValueError, OverflowError):
+            continue
+
+        if not math.isfinite(contribution):
+            continue
+
+        displayed_contribution = round(contribution, 4)
+        direction = (
+            "increases_risk" if displayed_contribution > 0
+            else "decreases_risk" if displayed_contribution < 0
+            else "neutral"
+        )
+        normalized.append({
+            "feature": feature.strip(),
+            "contribution": displayed_contribution,
+            "direction": direction,
+        })
+
+    return normalized
