@@ -23,12 +23,16 @@ student-scoped lookup. Pages fetch one extra row to determine `has_more` without
 running a separate count query. The limit is bounded from 1 to 100.
 
 Cursors are opaque navigation tokens, not signed authorization credentials.
-They contain the student scope and last-seen sort key, are validated before
-querying, and must never be treated as an access-control boundary. Authentication
-and authorization remain separate application responsibilities.
+They contain exactly the student scope and last-seen sort key. The decoder checks
+canonical URL-safe Base64, the expected payload fields, student scope, and an
+ISO-8601 datetime before issuing the keyset query. This prevents malformed sort
+keys from silently shifting page boundaries; it does not provide tamper-proofing.
+Cursors must never be treated as an access-control boundary. Authentication and
+authorization remain separate application responsibilities.
 
 Verify the behavior with:
 
 ```bash
 python -m unittest discover -s tests -p 'test_assessment_keyset_pagination.py' -v
+python -m unittest discover -s tests -p 'test_assessment_cursor_contract.py' -v
 ```
