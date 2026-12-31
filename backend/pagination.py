@@ -25,8 +25,10 @@ def encode_assessment_cursor(student_id, created_at, assessment_id):
     }
     encoded = base64.urlsafe_b64encode(
         json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    ).decode("ascii")
-    return encoded.rstrip("=")
+    ).decode("ascii").rstrip("=")
+    if len(encoded) > 2048:
+        raise ValueError("encoded cursor exceeds the supported maximum length")
+    return encoded
 
 
 def decode_assessment_cursor(cursor, student_id):

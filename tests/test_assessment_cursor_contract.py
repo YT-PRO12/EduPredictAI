@@ -17,6 +17,23 @@ class AssessmentCursorContractTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 encode_assessment_cursor("student-a", value, "assessment-1")
 
+    def test_encoder_never_emits_a_cursor_that_the_decoder_will_reject_for_size(self):
+        stamp = "2026-12-30T10:00:00"
+        token = encode_assessment_cursor("s" * 1400, stamp, "assessment-1")
+        self.assertLessEqual(len(token), 2048)
+        self.assertEqual(
+            decode_assessment_cursor(token, "s" * 1400),
+            (stamp, "assessment-1"),
+        )
+
+    def test_encoder_rejects_payloads_larger_than_the_decoder_limit(self):
+        with self.assertRaisesRegex(ValueError, "supported maximum length"):
+            encode_assessment_cursor(
+                "s" * 1600,
+                "2026-12-30T10:00:00",
+                "assessment-1",
+            )
+
     def test_decode_rejects_malformed_timestamps_and_extra_fields(self):
         base = {"student_id": "student-a", "created_at": "2026-12-30T10:00:00", "id": "assessment-1"}
         malformed = [

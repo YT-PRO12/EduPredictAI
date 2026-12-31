@@ -22,6 +22,11 @@ timestamp, and the database's `(student_id, created_at, id)` index supports the
 student-scoped lookup. Pages fetch one extra row to determine `has_more` without
 running a separate count query. The limit is bounded from 1 to 100.
 
+Cursors are limited to 2,048 characters. The encoder enforces the same
+limit as the decoder, so it never returns a token that cannot be consumed by
+the next page request. Oversized identifier payloads fail early with a stable
+validation error.
+
 Cursors are opaque navigation tokens, not signed authorization credentials.
 They contain exactly the student scope and last-seen sort key. The decoder checks
 canonical URL-safe Base64, the expected payload fields, student scope, and an
